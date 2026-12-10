@@ -1,0 +1,21 @@
+{
+  "updated_at": "2026-12-10T23:06:10+08:00",
+  "latest_issue_id": "2026-12-10-pm",
+  "total_issues": 1,
+  "issues": [
+    {
+      "issue_id": "2026-12-10-pm",
+      "edition": "晚报",
+      "title": "2026年12月10日 晚报",
+      "generated_at": "2026-12-10T23:06:10+08:00",
+      "total_count": 24,
+      "category_counts": {
+        "tech": 8,
+        "ai": 2,
+        "materials": 7,
+        "finance": 7
+      },
+      "path": "issues/2026-12-10-pm.json"
+    }
+  ]
+}
