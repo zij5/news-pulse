@@ -286,13 +286,13 @@ def build_category_prompt(
             }
         )
 
-    return f"""你是一位资深中文科技与产业新闻主编。请从下面的【{cat_cfg['name']}】候选新闻列表中，精选最值得关注的 {target_count} 条新闻（如果候选不足 {target_count} 条，则尽量全部精选并去重），并加工成高质量简体中文早/晚报内容。
+    return f"""你是一位资深中文科技与产业新闻主编。请从下面的【{cat_cfg['name']}】候选新闻列表中，**严格精选恰好 {target_count} 条**最值得关注的新闻（只要候选数量 >= {target_count}，必须输出满 {target_count} 条，不要少选；若候选不足则全部去重入选），并加工成高质量简体中文早/晚报内容。
 
 【本板块重点关注方向】
 {cat_cfg.get('focus', '')}
 
 【严格要求】
-1. 同一事件如果被多家媒体报道，只保留信息最全的一条，不要重复入选。
+1. 同一事件如果被多家媒体报道，只保留信息最全的一条，不要重复入选；在去重前提下请尽量凑满 {target_count} 条。
 2. 全部输出**自然流畅的简体中文**（专有名词/公司名/材料化学式可保留英文缩写）。
 3. 严禁编造原文中不存在的数据、日期或结论；若原文信息有限，请客观基于已有信息提炼并补充简明背景常识。
 4. 每条新闻必须包含两层阅读体验：
@@ -321,15 +321,16 @@ def build_category_prompt(
 """
 
 
-def process_category_with_deepseek(
+def process_single_batch_with_deepseek(
     client: Any,
     model: str,
     cat_key: str,
     cat_cfg: dict[str, Any],
     candidates: list[dict[str, Any]],
     target_count: int,
+    batch_label: str = "",
 ) -> list[dict[str, Any]]:
-    if not candidates:
+    if not candidates or target_count <= 0:
         return []
 
     cand_map = {c["id"]: c for c in candidates}
@@ -338,8 +339,9 @@ def process_category_with_deepseek(
     for attempt in range(1, 4):
         try:
             logger.info(
-                "调用 DeepSeek 处理 [%s]（候选 %d -> 精选 %d，第 %d 次尝试）...",
+                "调用 DeepSeek 处理 [%s%s]（候选 %d -> 精选 %d，第 %d 次尝试）...",
                 cat_cfg["name"],
+                batch_label,
                 len(candidates),
                 target_count,
                 attempt,
@@ -396,22 +398,68 @@ def process_category_with_deepseek(
                     }
                 )
             logger.info(
-                "DeepSeek 完成 [%s]：成功产出 %d 条",
+                "DeepSeek 完成 [%s%s]：成功产出 %d 条",
                 cat_cfg["name"],
+                batch_label,
                 len(final_items),
             )
             return final_items[:target_count]
         except Exception as exc:
             logger.warning(
-                "DeepSeek 处理 [%s] 第 %d 次失败: %s",
+                "DeepSeek 处理 [%s%s] 第 %d 次失败: %s",
                 cat_cfg["name"],
+                batch_label,
                 attempt,
                 exc,
             )
             time.sleep(3 * attempt)
 
-    logger.error("DeepSeek 处理 [%s] 多次失败，启用原始候选降级输出", cat_cfg["name"])
+    logger.error("DeepSeek 处理 [%s%s] 多次失败，启用原始候选降级输出", cat_cfg["name"], batch_label)
     return build_dry_run_items(cat_key, cat_cfg, candidates, target_count)
+
+
+def process_category_with_deepseek(
+    client: Any,
+    model: str,
+    cat_key: str,
+    cat_cfg: dict[str, Any],
+    candidates: list[dict[str, Any]],
+    target_count: int,
+    max_per_batch: int = 9,
+) -> list[dict[str, Any]]:
+    if not candidates or target_count <= 0:
+        return []
+    if target_count <= max_per_batch or len(candidates) <= max_per_batch:
+        return process_single_batch_with_deepseek(
+            client, model, cat_key, cat_cfg, candidates, target_count
+        )
+
+    # 拆分成多个子批次（奇偶交错切分以保持来源均衡），防止单次输出超 8192 token 截断
+    num_batches = (target_count + max_per_batch - 1) // max_per_batch
+    base_quota = target_count // num_batches
+    rem = target_count % num_batches
+
+    merged: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for b in range(num_batches):
+        quota = base_quota + (1 if b < rem else 0)
+        sub_cands = [c for idx, c in enumerate(candidates) if idx % num_batches == b]
+        if not sub_cands:
+            continue
+        batch_items = process_single_batch_with_deepseek(
+            client,
+            model,
+            cat_key,
+            cat_cfg,
+            sub_cands,
+            quota,
+            batch_label=f"-批次{b + 1}/{num_batches}",
+        )
+        for item in batch_items:
+            if item["id"] not in seen_ids:
+                seen_ids.add(item["id"])
+                merged.append(item)
+    return merged[:target_count]
 
 
 def build_dry_run_items(
@@ -538,12 +586,14 @@ def main() -> int:
     all_items: list[dict[str, Any]] = []
     category_counts: dict[str, int] = {}
 
+    max_per_batch = int(settings.get("max_items_per_llm_batch", 9))
+
     for cat_key, cat_cfg in cfg["categories"].items():
         target = int(cat_cfg.get("target_count", 7))
         cands = candidates_by_cat.get(cat_key, [])
         if use_ai:
             selected = process_category_with_deepseek(
-                client, model, cat_key, cat_cfg, cands, target
+                client, model, cat_key, cat_cfg, cands, target, max_per_batch=max_per_batch
             )
         else:
             selected = build_dry_run_items(cat_key, cat_cfg, cands, target)
