@@ -1,0 +1,104 @@
+# NewsPulse 四大板块信源配置（每期合计 30 条：科技 8 + AI 8 + 前沿材料 7 + 财经 7）
+# 支持随时增删 RSS 源，修改 target_count 即可调整每个板块的精选条数
+
+settings:
+  total_target: 30
+  lookback_hours: 72        # 抓取最近 72 小时内的文章（兼顾顶刊与周末更新节奏）
+  max_candidates_per_cat: 40 # 送给 DeepSeek 筛选的每板块最大候选数
+  request_timeout: 15       # 单个 RSS 源请求超时时间（秒）
+  keep_seen_days: 14        # 去重历史保留天数
+  keep_issues_count: 60     # 历史索引保留期数（约 30 天）
+
+categories:
+  tech:
+    name: "科技"
+    target_count: 8
+    focus: "硬科技、半导体芯片、消费电子、航天与新能源、重大互联网与软件工程突破"
+    sources:
+      - name: "TechCrunch"
+        url: "https://techcrunch.com/feed/"
+        lang: "en"
+      - name: "The Verge"
+        url: "https://www.theverge.com/rss/index.xml"
+        lang: "en"
+      - name: "Ars Technica"
+        url: "https://feeds.arstechnica.com/arstechnica/index"
+        lang: "en"
+      - name: "Hacker News"
+        url: "https://hnrss.org/frontpage"
+        lang: "en"
+      - name: "IT之家"
+        url: "https://www.ithome.com/rss/"
+        lang: "zh"
+      - name: "少数派"
+        url: "https://sspai.com/feed"
+        lang: "zh"
+
+  ai:
+    name: "AI"
+    target_count: 8
+    focus: "大模型发布、AI Agent、多模态、AI芯片与算力、开源生态、重磅论文与产业落地"
+    sources:
+      - name: "OpenAI News"
+        url: "https://openai.com/news/rss.xml"
+        lang: "en"
+      - name: "Google DeepMind"
+        url: "https://deepmind.google/blog/rss.xml"
+        lang: "en"
+      - name: "Hugging Face Blog"
+        url: "https://huggingface.co/blog/feed.xml"
+        lang: "en"
+      - name: "MIT Tech Review"
+        url: "https://www.technologyreview.com/feed/"
+        lang: "en"
+      - name: "量子位"
+        url: "https://www.qbitai.com/feed"
+        lang: "zh"
+      - name: "arXiv AI"
+        url: "https://rss.arxiv.org/rss/cs.AI"
+        lang: "en"
+
+  materials:
+    name: "前沿材料"
+    target_count: 7
+    focus: "固态电池与新能源材料、超导材料、半导体/二维材料、纳米材料、生物医用材料、高分子与复合材料重大突破"
+    sources:
+      - name: "Nature Materials"
+        url: "https://www.nature.com/nmat.rss"
+        lang: "en"
+      - name: "Nature Nanotechnology"
+        url: "https://www.nature.com/nnano.rss"
+        lang: "en"
+      - name: "ScienceDaily Materials"
+        url: "https://www.sciencedaily.com/rss/matter_energy/materials_science.xml"
+        lang: "en"
+      - name: "ScienceDaily Tech"
+        url: "https://www.sciencedaily.com/rss/top/technology.xml"
+        lang: "en"
+      - name: "Phys.org Materials"
+        url: "https://phys.org/rss-feed/chemistry-news/materials-science/"
+        lang: "en"
+      - name: "arXiv Materials"
+        url: "https://rss.arxiv.org/rss/cond-mat.mtrl-sci"
+        lang: "en"
+
+  finance:
+    name: "财经"
+    target_count: 7
+    focus: "全球宏观经济、央行货币政策、A股/港股/美股重要动态、科技巨头财报与并购、大宗商品与汇市"
+    sources:
+      - name: "CNBC Top News"
+        url: "https://www.cnbc.com/id/100003114/device/rss/rss.html"
+        lang: "en"
+      - name: "CNBC Markets"
+        url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20409666"
+        lang: "en"
+      - name: "MarketWatch"
+        url: "https://feeds.content.dowjones.io/public/rss/mw_topstories"
+        lang: "en"
+      - name: "华尔街见闻"
+        url: "https://dedicated.wallstreetcn.com/rss.xml"
+        lang: "zh"
+      - name: "FT中文网"
+        url: "http://www.ftchinese.com/rss/hotstoryby7day"
+        lang: "zh"

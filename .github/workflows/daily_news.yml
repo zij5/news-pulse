@@ -1,0 +1,68 @@
+name: NewsPulse Daily News Pipeline
+
+on:
+  schedule:
+    # 每天北京时间 08:00 (UTC 00:00) 和 20:00 (UTC 12:00) 自动运行
+    - cron: '0 0,12 * * *'
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: '选择期数（auto / am / pm）'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - am
+          - pm
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+
+      - name: Fetch news & summarize with DeepSeek
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ vars.DEEPSEEK_BASE_URL || 'https://api.deepseek.com' }}
+          DEEPSEEK_MODEL: ${{ vars.DEEPSEEK_MODEL || 'deepseek-chat' }}
+        run: |
+          EDITION="${{ github.event.inputs.edition || 'auto' }}"
+          python scripts/fetch_and_build.py --edition "$EDITION"
+
+      - name: Sync latest data to Gitee (Domestic Direct Access)
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITEE_OWNER: ${{ secrets.GITEE_OWNER }}
+          GITEE_REPO: ${{ secrets.GITEE_REPO }}
+          GITEE_BRANCH: ${{ vars.GITEE_BRANCH || 'master' }}
+        run: |
+          python scripts/sync_gitee.py
+
+      - name: Commit updated data back to GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore(news): auto update $(date -u +'%Y-%m-%d %H:%M UTC')"
+            git push
+          fi
