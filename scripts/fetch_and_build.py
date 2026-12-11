@@ -553,6 +553,11 @@ def main() -> int:
         action="store_true",
         help="本地测试模式：真实抓取所有 RSS 源但不调用 DeepSeek API，也不写入 seen.json",
     )
+    parser.add_argument(
+        "--skip-if-exists",
+        action="store_true",
+        help="幂等模式：若本期 issues/{issue_id}.json 已存在且非空，则直接跳过（防备用定时重复扣费）",
+    )
     args = parser.parse_args()
 
     cfg = load_config()
@@ -561,6 +566,21 @@ def main() -> int:
     edition_code, edition_label = determine_edition(args.edition, now_bj)
     date_str = now_bj.strftime("%Y-%m-%d")
     issue_id = f"{date_str}-{edition_code}"
+
+    existing_issue_path = ISSUES_DIR / f"{issue_id}.json"
+    if args.skip_if_exists and (not args.dry_run) and existing_issue_path.exists():
+        try:
+            existing = json.loads(existing_issue_path.read_text(encoding="utf-8"))
+            if existing.get("total_count", 0) > 0:
+                logger.info(
+                    "=== 幂等跳过：%s (%s) 已存在（共 %d 条），无需重复调用 DeepSeek ===",
+                    issue_id,
+                    edition_label,
+                    existing.get("total_count", 0),
+                )
+                return 0
+        except Exception:
+            pass
 
     logger.info("=== NewsPulse 开始构建 %s (%s) ===", issue_id, edition_label)
 

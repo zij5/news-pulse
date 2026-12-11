@@ -2,8 +2,13 @@ name: NewsPulse Daily News Pipeline
 
 on:
   schedule:
-    # 每天北京时间 08:00 (UTC 00:00) 和 20:00 (UTC 12:00) 自动运行
-    - cron: '0 0,12 * * *'
+    # 错峰避开 UTC 00:00/12:00 整点高峰 + 幂等双保险防丢单：
+    # 早报：北京时间 07:17 主触发 + 08:43 备用补跑（已生成则秒退零消耗）
+    - cron: '17 23 * * *'
+    - cron: '43 0 * * *'
+    # 晚报：北京时间 19:17 主触发 + 20:43 备用补跑（已生成则秒退零消耗）
+    - cron: '17 11 * * *'
+    - cron: '43 12 * * *'
   workflow_dispatch:
     inputs:
       edition:
@@ -48,7 +53,11 @@ jobs:
           DEEPSEEK_MODEL: ${{ vars.DEEPSEEK_MODEL || 'deepseek-chat' }}
         run: |
           EDITION="${{ github.event.inputs.edition || 'auto' }}"
-          python scripts/fetch_and_build.py --edition "$EDITION"
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            python scripts/fetch_and_build.py --edition "$EDITION" --skip-if-exists
+          else
+            python scripts/fetch_and_build.py --edition "$EDITION"
+          fi
 
       - name: Sync latest data to Gitee (Domestic Direct Access)
         env:
