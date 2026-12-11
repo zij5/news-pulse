@@ -1,8 +1,23 @@
 {
-  "updated_at": "2026-12-10T23:06:10+08:00",
-  "latest_issue_id": "2026-12-10-pm",
-  "total_issues": 1,
+  "updated_at": "2026-12-11T18:42:47+08:00",
+  "latest_issue_id": "2026-12-11-pm",
+  "total_issues": 2,
   "issues": [
+    {
+      "issue_id": "2026-12-11-pm",
+      "edition": "晚报",
+      "title": "2026年12月11日 晚报",
+      "generated_at": "2026-12-11T18:42:47+08:00",
+      "total_count": 41,
+      "category_counts": {
+        "ai": 18,
+        "tech": 8,
+        "materials": 10,
+        "finance": 5,
+        "politics": 0
+      },
+      "path": "issues/2026-12-11-pm.json"
+    },
     {
       "issue_id": "2026-12-10-pm",
       "edition": "晚报",
