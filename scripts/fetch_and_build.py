@@ -494,12 +494,41 @@ def build_dry_run_items(
     return items
 
 
-def determine_edition(edition_arg: str, now_bj: datetime) -> tuple[str, str]:
-    if edition_arg == "am":
-        return "am", "早报"
-    if edition_arg == "pm":
-        return "pm", "晚报"
-    return ("am", "早报") if now_bj.hour < 14 else ("pm", "晚报")
+def get_today_existing_issues(date_str: str) -> list[Path]:
+    if not ISSUES_DIR.exists():
+        return []
+    matched: list[Path] = []
+    for p in ISSUES_DIR.glob(f"{date_str}-*.json"):
+        matched.append(p)
+    return matched
+
+
+def determine_next_issue(date_str: str) -> tuple[str, str]:
+    existing = get_today_existing_issues(date_str)
+    max_num = len(existing)
+    for p in existing:
+        m = re.search(r"-n(\d+)\.json$", p.name)
+        if m:
+            max_num = max(max_num, int(m.group(1)))
+    next_num = max_num + 1
+    return f"{date_str}-n{next_num}", f"第{next_num}份"
+
+
+def has_recent_issue_within(hours: float, now_bj: datetime) -> bool:
+    if not INDEX_PATH.exists():
+        return False
+    try:
+        idx = json.loads(INDEX_PATH.read_text(encoding="utf-8"))
+        issues = idx.get("issues") or []
+        if not issues:
+            return False
+        latest_ts = issues[0].get("generated_at", "")
+        if not latest_ts:
+            return False
+        dt = datetime.fromisoformat(latest_ts)
+        return (now_bj - dt).total_seconds() < hours * 3600
+    except Exception:
+        return False
 
 
 def update_index(issue_payload: dict[str, Any], keep_issues_count: int) -> None:
@@ -563,24 +592,13 @@ def main() -> int:
     cfg = load_config()
     settings = cfg["settings"]
     now_bj = datetime.now(BJ_TZ)
-    edition_code, edition_label = determine_edition(args.edition, now_bj)
     date_str = now_bj.strftime("%Y-%m-%d")
-    issue_id = f"{date_str}-{edition_code}"
 
-    existing_issue_path = ISSUES_DIR / f"{issue_id}.json"
-    if args.skip_if_exists and (not args.dry_run) and existing_issue_path.exists():
-        try:
-            existing = json.loads(existing_issue_path.read_text(encoding="utf-8"))
-            if existing.get("total_count", 0) > 0:
-                logger.info(
-                    "=== 幂等跳过：%s (%s) 已存在（共 %d 条），无需重复调用 DeepSeek ===",
-                    issue_id,
-                    edition_label,
-                    existing.get("total_count", 0),
-                )
-                return 0
-        except Exception:
-            pass
+    if args.skip_if_exists and (not args.dry_run) and has_recent_issue_within(6.0, now_bj):
+        logger.info("=== 幂等跳过：最近 6 小时内已生成过一期，无需重复调用 DeepSeek ===")
+        return 0
+
+    issue_id, edition_label = determine_next_issue(date_str)
 
     logger.info("=== NewsPulse 开始构建 %s (%s) ===", issue_id, edition_label)
 
