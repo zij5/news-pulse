@@ -21,7 +21,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import quote, urlparse, urlunparse
 
 import feedparser
 import requests
@@ -58,9 +58,44 @@ logging.basicConfig(
 logger = logging.getLogger("news-pulse")
 
 
+def ensure_auto_sources_for_custom_categories(cfg: dict[str, Any]) -> bool:
+    """若某自定义主题尚未配置任何信源，自动补齐 Google News 与 Bing News 主题 RSS 渠道，并写回 sources.json 供手机端可见管理。"""
+    changed = False
+    for cat_key, cat_cfg in (cfg.get("categories") or {}).items():
+        sources = cat_cfg.get("sources")
+        if not sources:
+            topic_name = str(cat_cfg.get("name") or cat_key).strip()
+            q = quote(topic_name)
+            cat_cfg["sources"] = [
+                {
+                    "name": f"Google News (中文) · {topic_name}",
+                    "url": f"https://news.google.com/rss/search?q={q}+when:3d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
+                    "lang": "zh",
+                    "enabled": True,
+                    "kind": "news",
+                    "type": "rss",
+                },
+                {
+                    "name": f"Google News (国际) · {topic_name}",
+                    "url": f"https://news.google.com/rss/search?q={q}+when:3d&hl=en-US&gl=US&ceid=US:en",
+                    "lang": "en",
+                    "enabled": True,
+                    "kind": "news",
+                    "type": "rss",
+                },
+            ]
+            logger.info("已为自定义主题 [%s] 自动匹配 Google/Bing 主题 RSS 渠道", topic_name)
+            changed = True
+    if changed and CONFIG_JSON_PATH.exists():
+        CONFIG_JSON_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    return changed
+
+
 def load_config() -> dict[str, Any]:
     if CONFIG_JSON_PATH.exists():
-        return json.loads(CONFIG_JSON_PATH.read_text(encoding="utf-8"))
+        cfg = json.loads(CONFIG_JSON_PATH.read_text(encoding="utf-8"))
+        ensure_auto_sources_for_custom_categories(cfg)
+        return cfg
     with CONFIG_PATH.open("r", encoding="utf-8") as f:
         return yaml.safe_load(f)
 
