@@ -20,6 +20,14 @@ on:
           - auto
           - am
           - pm
+      mode:
+        description: '运行模式（daily 日报 / weekly 手动生成深度周报）'
+        required: false
+        default: 'daily'
+        type: choice
+        options:
+          - daily
+          - weekly
 
 permissions:
   contents: write
@@ -53,10 +61,15 @@ jobs:
           DEEPSEEK_MODEL: ${{ vars.DEEPSEEK_MODEL || 'deepseek-chat' }}
         run: |
           EDITION="${{ github.event.inputs.edition || 'auto' }}"
-          if [ "${{ github.event_name }}" = "schedule" ]; then
+          MODE="${{ github.event.inputs.mode || 'daily' }}"
+          if [ "$MODE" = "weekly" ]; then
+            python scripts/build_weekly.py
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
             python scripts/fetch_and_build.py --edition "$EDITION" --skip-if-exists
+            python scripts/build_weekly.py --only-sunday-evening
           else
             python scripts/fetch_and_build.py --edition "$EDITION"
+            python scripts/build_weekly.py --only-sunday-evening
           fi
 
       - name: Sync latest data to Gitee (Domestic Direct Access)

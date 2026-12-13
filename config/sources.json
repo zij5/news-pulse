@@ -1,0 +1,81 @@
+{
+  "settings": {
+    "total_target": 50,
+    "lookback_hours": 72,
+    "max_candidates_per_cat": 60,
+    "max_items_per_llm_batch": 9,
+    "request_timeout": 15,
+    "keep_seen_days": 14,
+    "keep_issues_count": 60
+  },
+  "categories": {
+    "ai": {
+      "name": "AI",
+      "target_count": 18,
+      "focus": "大模型发布与评测、AI Agent、多模态、AI芯片与算力基建、开源生态、高赞顶刊论文、AI 应用与产业落地",
+      "sources": [
+        { "name": "Hugging Face Daily Papers", "url": "https://huggingface.co/api/daily_papers", "lang": "en", "enabled": true, "kind": "paper", "type": "hf_papers" },
+        { "name": "OpenAI News", "url": "https://openai.com/news/rss.xml", "lang": "en", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "Google DeepMind", "url": "https://deepmind.google/blog/rss.xml", "lang": "en", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "Hugging Face Blog", "url": "https://huggingface.co/blog/feed.xml", "lang": "en", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "MIT Tech Review", "url": "https://www.technologyreview.com/feed/", "lang": "en", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "量子位", "url": "https://www.qbitai.com/feed", "lang": "zh", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "arXiv AI", "url": "https://rss.arxiv.org/rss/cs.AI", "lang": "en", "enabled": true, "kind": "paper", "type": "rss" },
+        { "name": "arXiv CL", "url": "https://rss.arxiv.org/rss/cs.CL", "lang": "en", "enabled": true, "kind": "paper", "type": "rss" }
+      ]
+    },
+    "tech": {
+      "name": "科技",
+      "target_count": 15,
+      "focus": "硬科技、半导体芯片、消费电子、机器人、航天与新能源、操作系统与软件工程重大突破",
+      "sources": [
+        { "name": "TechCrunch", "url": "https://techcrunch.com/feed/", "lang": "en", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "The Verge", "url": "https://www.theverge.com/rss/index.xml", "lang": "en", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "Ars Technica", "url": "https://feeds.arstechnica.com/arstechnica/index", "lang": "en", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "Hacker News", "url": "https://hnrss.org/frontpage", "lang": "en", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "Wired", "url": "https://www.wired.com/feed/rss", "lang": "en", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "IT之家", "url": "https://www.ithome.com/rss/", "lang": "zh", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "少数派", "url": "https://sspai.com/feed", "lang": "zh", "enabled": true, "kind": "news", "type": "rss" }
+      ]
+    },
+    "materials": {
+      "name": "前沿材料",
+      "target_count": 10,
+      "focus": "固态电池与新能源材料、超导材料、半导体/二维材料、纳米材料、生物医用材料、高分子与复合材料顶刊重大突破",
+      "sources": [
+        { "name": "Nature Materials", "url": "https://www.nature.com/nmat.rss", "lang": "en", "enabled": true, "kind": "paper", "type": "rss" },
+        { "name": "Nature Nanotechnology", "url": "https://www.nature.com/nnano.rss", "lang": "en", "enabled": true, "kind": "paper", "type": "rss" },
+        { "name": "Nature Energy", "url": "https://www.nature.com/nenergy.rss", "lang": "en", "enabled": true, "kind": "paper", "type": "rss" },
+        { "name": "Nature Chemistry", "url": "https://www.nature.com/nchem.rss", "lang": "en", "enabled": true, "kind": "paper", "type": "rss" },
+        { "name": "Nature Comms Materials", "url": "https://www.nature.com/commsmat.rss", "lang": "en", "enabled": true, "kind": "paper", "type": "rss" },
+        { "name": "Science", "url": "https://www.science.org/action/showFeed?type=etoc&feed=rss&jc=science", "lang": "en", "enabled": true, "kind": "paper", "type": "rss" },
+        { "name": "Advanced Materials", "url": "https://advanced.onlinelibrary.wiley.com/feed/15214095/most-recent", "lang": "en", "enabled": true, "kind": "paper", "type": "rss" },
+        { "name": "ScienceDaily Materials", "url": "https://www.sciencedaily.com/rss/matter_energy/materials_science.xml", "lang": "en", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "Phys.org Materials", "url": "https://phys.org/rss-feed/chemistry-news/materials-science/", "lang": "en", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "arXiv Materials", "url": "https://rss.arxiv.org/rss/cond-mat.mtrl-sci", "lang": "en", "enabled": true, "kind": "paper", "type": "rss" }
+      ]
+    },
+    "finance": {
+      "name": "财经",
+      "target_count": 5,
+      "focus": "全球宏观经济、央行货币政策、A股/港股/美股重大动态、科技巨头财报与并购、大宗商品与汇市（严格精选最重要的5条）",
+      "sources": [
+        { "name": "CNBC Top News", "url": "https://www.cnbc.com/id/100003114/device/rss/rss.html", "lang": "en", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "MarketWatch", "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories", "lang": "en", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "华尔街见闻", "url": "https://dedicated.wallstreetcn.com/rss.xml", "lang": "zh", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "FT中文网", "url": "http://www.ftchinese.com/rss/hotstoryby7day", "lang": "zh", "enabled": true, "kind": "news", "type": "rss" }
+      ]
+    },
+    "politics": {
+      "name": "国际政治",
+      "target_count": 2,
+      "focus": "全球重大地缘政治事件、大国关系与外交峰会、国际贸易/制裁政策、重大地区局势演变（严格精选最重磅的2条）",
+      "sources": [
+        { "name": "BBC World", "url": "https://feeds.bbci.co.uk/news/world/rss.xml", "lang": "en", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "The Guardian World", "url": "https://www.theguardian.com/world/rss", "lang": "en", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "Al Jazeera", "url": "https://www.aljazeera.com/xml/rss/all.xml", "lang": "en", "enabled": true, "kind": "news", "type": "rss" },
+        { "name": "NYT World", "url": "https://rss.nytimes.com/services/xml/rss/nyt/World.xml", "lang": "en", "enabled": true, "kind": "news", "type": "rss" }
+      ]
+    }
+  }
+}

@@ -36,6 +36,7 @@ except ImportError:
 
 BJ_TZ = timezone(timedelta(hours=8))
 ROOT_DIR = Path(__file__).resolve().parent.parent
+CONFIG_JSON_PATH = ROOT_DIR / "config" / "sources.json"
 CONFIG_PATH = ROOT_DIR / "config" / "sources.yaml"
 DATA_DIR = ROOT_DIR / "data"
 ISSUES_DIR = DATA_DIR / "issues"
@@ -58,6 +59,8 @@ logger = logging.getLogger("news-pulse")
 
 
 def load_config() -> dict[str, Any]:
+    if CONFIG_JSON_PATH.exists():
+        return json.loads(CONFIG_JSON_PATH.read_text(encoding="utf-8"))
     with CONFIG_PATH.open("r", encoding="utf-8") as f:
         return yaml.safe_load(f)
 
@@ -125,7 +128,7 @@ def save_seen(seen: dict[str, str]) -> None:
     )
 
 
-def fetch_single_source(
+def fetch_hf_daily_papers(
     category_key: str,
     source_cfg: dict[str, Any],
     timeout: int,
@@ -134,6 +137,77 @@ def fetch_single_source(
     name = source_cfg["name"]
     url = source_cfg["url"]
     lang = source_cfg.get("lang", "en")
+    is_paper = source_cfg.get("kind", "paper") == "paper"
+
+    last_exc: Exception | None = None
+    for attempt in range(2):
+        try:
+            resp = requests.get(
+                url,
+                headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+                timeout=timeout,
+            )
+            resp.raise_for_status()
+            rows = resp.json() or []
+            # 按社区点赞数降序排列，优先挑选高赞硬核论文
+            rows.sort(
+                key=lambda r: int((r.get("paper") or {}).get("upvotes", 0) or 0),
+                reverse=True,
+            )
+            results: list[dict[str, Any]] = []
+            for row in rows[:25]:
+                paper = row.get("paper") or {}
+                pid = str(paper.get("id", "")).strip()
+                title = clean_html(str(paper.get("title") or row.get("title") or ""), max_len=200)
+                if not title:
+                    continue
+                link = f"https://huggingface.co/papers/{pid}" if pid else normalize_url(str(row.get("url", "")))
+                if not link:
+                    continue
+                pub_raw = str(row.get("publishedAt") or paper.get("publishedAt") or "")
+                try:
+                    pub_dt = datetime.fromisoformat(pub_raw.replace("Z", "+00:00")).astimezone(BJ_TZ)
+                except Exception:
+                    pub_dt = datetime.now(BJ_TZ)
+                if pub_dt < cutoff_dt:
+                    continue
+                upvotes = int(paper.get("upvotes", 0) or 0)
+                summary_txt = clean_html(str(paper.get("summary") or row.get("summary") or ""), max_len=850)
+                snippet = f"[HuggingFace 热门论文 · {upvotes} 赞] {summary_txt}" if upvotes > 0 else summary_txt
+                results.append(
+                    {
+                        "id": make_id(link, title),
+                        "category": category_key,
+                        "source": name,
+                        "lang": lang,
+                        "is_paper": is_paper,
+                        "title": title,
+                        "snippet": snippet,
+                        "url": link,
+                        "published_at": pub_dt.isoformat(timespec="seconds"),
+                    }
+                )
+            return name, results, f"OK ({len(results)} 篇高赞论文 / 共 {len(rows)} 篇)"
+        except Exception as exc:
+            last_exc = exc
+            if attempt == 0:
+                time.sleep(1.5)
+    return name, [], f"FAILED ({type(last_exc).__name__}: {last_exc})"
+
+
+def fetch_single_source(
+    category_key: str,
+    source_cfg: dict[str, Any],
+    timeout: int,
+    cutoff_dt: datetime,
+) -> tuple[str, list[dict[str, Any]], str]:
+    if source_cfg.get("type") == "hf_papers":
+        return fetch_hf_daily_papers(category_key, source_cfg, timeout, cutoff_dt)
+
+    name = source_cfg["name"]
+    url = source_cfg["url"]
+    lang = source_cfg.get("lang", "en")
+    is_paper = source_cfg.get("kind", "news") == "paper"
 
     last_exc: Exception | None = None
     for attempt in range(2):
@@ -171,6 +245,7 @@ def fetch_single_source(
                         "category": category_key,
                         "source": name,
                         "lang": lang,
+                        "is_paper": is_paper,
                         "title": title,
                         "snippet": snippet,
                         "url": link,
@@ -197,14 +272,24 @@ def fetch_all_candidates(
     tasks = []
     for cat_key, cat_cfg in cfg["categories"].items():
         for src in cat_cfg.get("sources", []):
+            if src.get("enabled", True) is False:
+                continue
             tasks.append((cat_key, src))
 
     raw_by_cat: dict[str, list[dict[str, Any]]] = {k: [] for k in cfg["categories"]}
     status_report: list[dict[str, str]] = []
 
+    paper_cutoff_dt = datetime.now(BJ_TZ) - timedelta(hours=max(lookback_hours, 168))
+
     with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
         future_map = {
-            pool.submit(fetch_single_source, cat_key, src, timeout, cutoff_dt): (
+            pool.submit(
+                fetch_single_source,
+                cat_key,
+                src,
+                timeout,
+                paper_cutoff_dt if src.get("kind") == "paper" else cutoff_dt,
+            ): (
                 cat_key,
                 src["name"],
                 src["url"],
@@ -279,6 +364,7 @@ def build_category_prompt(
                 "idx": i,
                 "id": item["id"],
                 "source": item["source"],
+                "is_paper": bool(item.get("is_paper", False)),
                 "published_at": item["published_at"],
                 "title": item["title"],
                 "snippet": item["snippet"],
@@ -298,6 +384,7 @@ def build_category_prompt(
 4. 每条新闻必须包含两层阅读体验：
    - `summary`（首页卡片速览）：60~100字，2~3句话说清楚“发生了什么 + 为什么重要”。
    - `detail`（详情页深度阅读）：220~380字，分 2~3 个自然段（用 \\n\\n 分隔），详细讲清事件经过/技术原理/关键数据/行业影响，让读者无需打开外网原链接也能完整看懂。
+   - **顶刊/论文专属结构**：若候选条目的 `is_paper` 为 `true`，`detail` 必须清晰分为三段（用 \\n\\n 分隔）：第一段讲清【研究痛点】、第二段讲清【核心方法或材料突破】、第三段讲清【关键指标与潜在应用】，用通俗易懂的中文把学术论文讲透。
    - `key_points`：3 条简短核心要点（每条 15~30 字）。
    - `tags`：2~3 个中文关键词标签。
    - `importance`：1~5 的整数评分（5 为重磅必看）。
@@ -385,6 +472,7 @@ def process_single_batch_with_deepseek(
                             if str(p).strip()
                         ],
                         "source": origin["source"],
+                        "is_paper": bool(origin.get("is_paper", False)),
                         "published_at": origin["published_at"],
                         "url": origin["url"],
                         "tags": [
@@ -485,6 +573,7 @@ def build_dry_run_items(
                     "（Dry-Run 本地测试模式，未调用 DeepSeek API）",
                 ],
                 "source": c["source"],
+                "is_paper": bool(c.get("is_paper", False)),
                 "published_at": c["published_at"],
                 "url": c["url"],
                 "tags": [cat_cfg["name"], c["source"]],
