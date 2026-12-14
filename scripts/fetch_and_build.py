@@ -757,14 +757,37 @@ def main() -> int:
     max_per_batch = int(settings.get("max_items_per_llm_batch", 9))
 
     for cat_key, cat_cfg in cfg["categories"].items():
-        target = int(cat_cfg.get("target_count", 7))
+        news_target = int(cat_cfg.get("target_count", 7))
+        paper_target = int(cat_cfg.get("paper_target_count", 0) or 0)
         cands = candidates_by_cat.get(cat_key, [])
-        if use_ai:
-            selected = process_category_with_deepseek(
-                client, model, cat_key, cat_cfg, cands, target, max_per_batch=max_per_batch
+        has_paper_quota = "paper_target_count" in cat_cfg
+
+        if has_paper_quota:
+            news_cands = [c for c in cands if not c.get("is_paper", False)]
+            paper_cands = [c for c in cands if c.get("is_paper", False)]
+            selected_news = (
+                process_category_with_deepseek(
+                    client, model, cat_key, cat_cfg, news_cands, news_target, max_per_batch=max_per_batch
+                )
+                if use_ai
+                else build_dry_run_items(cat_key, cat_cfg, news_cands, news_target)
             )
+            selected_papers = (
+                process_category_with_deepseek(
+                    client, model, cat_key, cat_cfg, paper_cands, paper_target, max_per_batch=max_per_batch
+                )
+                if (use_ai and paper_target > 0)
+                else build_dry_run_items(cat_key, cat_cfg, paper_cands, paper_target)
+            )
+            selected = selected_news + selected_papers
         else:
-            selected = build_dry_run_items(cat_key, cat_cfg, cands, target)
+            if use_ai:
+                selected = process_category_with_deepseek(
+                    client, model, cat_key, cat_cfg, cands, news_target, max_per_batch=max_per_batch
+                )
+            else:
+                selected = build_dry_run_items(cat_key, cat_cfg, cands, news_target)
+
         category_counts[cat_key] = len(selected)
         all_items.extend(selected)
 
