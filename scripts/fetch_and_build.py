@@ -199,7 +199,13 @@ def fetch_hf_daily_papers(
                 link = f"https://huggingface.co/papers/{pid}" if pid else normalize_url(str(row.get("url", "")))
                 if not link:
                     continue
-                pub_raw = str(row.get("publishedAt") or paper.get("publishedAt") or "")
+                pub_raw = str(
+                    paper.get("submittedOnDailyAt")
+                    or row.get("submittedOnDailyAt")
+                    or row.get("publishedAt")
+                    or paper.get("publishedAt")
+                    or ""
+                )
                 try:
                     pub_dt = datetime.fromisoformat(pub_raw.replace("Z", "+00:00")).astimezone(BJ_TZ)
                 except Exception:
