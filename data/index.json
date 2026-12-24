@@ -1,8 +1,23 @@
 {
-  "updated_at": "2026-12-24T14:41:53+08:00",
-  "latest_issue_id": "2026-12-24-n3",
-  "total_issues": 48,
+  "updated_at": "2026-12-24T19:30:56+08:00",
+  "latest_issue_id": "2026-12-24-n4",
+  "total_issues": 49,
   "issues": [
+    {
+      "issue_id": "2026-12-24-n4",
+      "edition": "第4份",
+      "title": "2026年12月24日 第4份",
+      "generated_at": "2026-12-24T19:30:56+08:00",
+      "total_count": 49,
+      "category_counts": {
+        "ai": 17,
+        "tech": 15,
+        "materials": 10,
+        "finance": 5,
+        "politics": 2
+      },
+      "path": "issues/2026-12-24-n4.json"
+    },
     {
       "issue_id": "2026-12-24-n3",
       "edition": "第3份",
