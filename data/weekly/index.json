@@ -1,0 +1,16 @@
+{
+  "updated_at": "2026-12-20T19:32:13+08:00",
+  "latest_week_id": "2026-W51",
+  "total_reports": 1,
+  "reports": [
+    {
+      "week_id": "2026-W51",
+      "title": "第 51 周深度趋势周报",
+      "date_range": "12月13日 - 12月20日",
+      "headline": "AI从对话走向自主行动，材料突破密集，地缘博弈重塑供应链",
+      "generated_at": "2026-12-20T19:32:13+08:00",
+      "source_issue_count": 26,
+      "path": "weekly/2026-W51.json"
+    }
+  ]
+}
