@@ -107,6 +107,28 @@ def main() -> int:
     if issue_file.exists():
         files_to_sync.append((f"data/issues/{issue_id}.json", issue_file))
 
+    # 同步深度周报与云端频道配置（若存在）
+    weekly_dir = DATA_DIR / "weekly"
+    weekly_latest = weekly_dir / "latest.json"
+    weekly_index = weekly_dir / "index.json"
+    if weekly_latest.exists():
+        files_to_sync.append(("data/weekly/latest.json", weekly_latest))
+        try:
+            w_data = json.loads(weekly_latest.read_text(encoding="utf-8"))
+            wid = str(w_data.get("week_id", "")).strip()
+            if wid:
+                w_file = weekly_dir / f"{wid}.json"
+                if w_file.exists():
+                    files_to_sync.append((f"data/weekly/{wid}.json", w_file))
+        except Exception:
+            pass
+    if weekly_index.exists():
+        files_to_sync.append(("data/weekly/index.json", weekly_index))
+
+    sources_json = ROOT_DIR / "config" / "sources.json"
+    if sources_json.exists():
+        files_to_sync.append(("config/sources.json", sources_json))
+
     all_ok = True
     for remote_path, local_path in files_to_sync:
         if local_path.exists():

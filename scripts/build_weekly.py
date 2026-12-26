@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -99,15 +100,35 @@ def collect_recent_items(days: int, now_bj: datetime) -> tuple[list[dict[str, An
                 }
             )
 
-    # 每板块按重要度优先抽取代表性条目，合计最多 70 条喂给 DeepSeek
+    # 每板块按重要度优先抽取代表性条目（含内置板块与用户自定义主题），喂给 DeepSeek
     per_cat_limit = {"ai": 22, "materials": 16, "tech": 16, "finance": 10, "politics": 6}
     selected: list[dict[str, Any]] = []
-    for cat_key, _ in CAT_ORDER:
+    ordered_keys = [k for k, _ in CAT_ORDER]
+    extra_keys = [k for k in by_cat.keys() if k not in ordered_keys]
+    for cat_key in ordered_keys + extra_keys:
         rows = by_cat.get(cat_key, [])
+        if not rows:
+            continue
         rows.sort(key=lambda x: (x["importance"], x["published_at"]), reverse=True)
-        selected.extend(rows[: per_cat_limit.get(cat_key, 10)])
+        selected.extend(rows[: per_cat_limit.get(cat_key, 8)])
 
     return selected, used_issues, date_range
+
+
+def extract_json_text(raw: str) -> str:
+    cleaned = (raw or "").strip()
+    if cleaned.startswith("```"):
+        nl = cleaned.find("\n")
+        if nl >= 0:
+            cleaned = cleaned[nl + 1 :]
+        if cleaned.endswith("```"):
+            cleaned = cleaned[:-3]
+        cleaned = cleaned.strip()
+    first = cleaned.find("{")
+    last = cleaned.rfind("}")
+    if first >= 0 and last > first:
+        return cleaned[first : last + 1]
+    return cleaned
 
 
 def build_weekly_prompt(
@@ -163,7 +184,7 @@ def build_weekly_prompt(
     "下周值得重点盯紧的动向或悬念 3"
   ]
 }}
-其中 `top_trends` 必须恰好 3 条，`sections` 按上述 4 个板块顺序输出，`next_week_watch` 输出 3 条。
+其中 `top_trends` 必须恰好 3 条，`sections` 按上述 4 个板块顺序输出（若素材里包含用户新增的自定义主题板块，请在末尾额外追加对应板块复盘），`next_week_watch` 输出 3 条。
 
 【本周新闻素材】
 {json.dumps(items, ensure_ascii=False)}
@@ -323,12 +344,13 @@ def main() -> int:
                 max_tokens=4096,
                 response_format={"type": "json_object"},
             )
-            parsed = json.loads(resp.choices[0].message.content or "{}")
+            parsed = json.loads(extract_json_text(resp.choices[0].message.content or "{}"))
             break
         except Exception as exc:
             logger.warning("DeepSeek 周报第 %d 次失败: %s", attempt, exc)
             if attempt == 3:
                 return 1
+            time.sleep(3 * attempt)
 
     report = {
         "week_id": week_id,

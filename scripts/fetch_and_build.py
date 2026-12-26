@@ -10,6 +10,7 @@ NewsPulse 云端新闻大脑：
 from __future__ import annotations
 
 import argparse
+import calendar
 import concurrent.futures
 import hashlib
 import json
@@ -21,7 +22,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, urlparse, urlunparse
+from urllib.parse import parse_qsl, quote, urlencode, urlparse, urlunparse
 
 import feedparser
 import requests
@@ -100,13 +101,49 @@ def load_config() -> dict[str, Any]:
         return yaml.safe_load(f)
 
 
+TRACKING_QUERY_KEYS = {
+    "fbclid",
+    "gclid",
+    "ref",
+    "spm",
+    "from",
+    "igshid",
+    "mc_cid",
+    "mc_eid",
+    "source",
+    "oc",
+}
+
+
 def normalize_url(url: str) -> str:
     if not url:
         return ""
     parsed = urlparse(url.strip())
-    # 去掉 utm_* 等常见追踪参数，保留路径主体
-    clean = parsed._replace(fragment="")
+    # 真正剥离 utm_* 与常见追踪参数，防止同一新闻绕过去重
+    kept_params = [
+        (k, v)
+        for k, v in parse_qsl(parsed.query, keep_blank_values=False)
+        if not k.lower().startswith("utm_") and k.lower() not in TRACKING_QUERY_KEYS
+    ]
+    clean_query = urlencode(kept_params, doseq=True)
+    clean = parsed._replace(query=clean_query, fragment="")
     return urlunparse(clean).rstrip("/")
+
+
+def extract_json_text(raw: str) -> str:
+    cleaned = (raw or "").strip()
+    if cleaned.startswith("```"):
+        nl = cleaned.find("\n")
+        if nl >= 0:
+            cleaned = cleaned[nl + 1 :]
+        if cleaned.endswith("```"):
+            cleaned = cleaned[:-3]
+        cleaned = cleaned.strip()
+    first = cleaned.find("{")
+    last = cleaned.rfind("}")
+    if first >= 0 and last > first:
+        return cleaned[first : last + 1]
+    return cleaned
 
 
 def make_id(url: str, title: str) -> str:
@@ -130,7 +167,8 @@ def parse_entry_time(entry: Any) -> datetime:
         val = entry.get(attr)
         if val:
             try:
-                ts = time.mktime(val)
+                # feedparser 解析的 struct_time 固定为 UTC，必须用 calendar.timegm 而非本地 time.mktime
+                ts = calendar.timegm(val)
                 return datetime.fromtimestamp(ts, tz=timezone.utc).astimezone(BJ_TZ)
             except Exception:
                 pass
@@ -351,43 +389,56 @@ def fetch_all_candidates(
             )
             logger.info("[%s] %-22s -> %s", cat_key, src_name, status_msg)
 
-    # 去重 & 均衡各来源候选（避免 arXiv/快讯单源霸屏）
-    deduped_by_cat: dict[str, list[dict[str, Any]]] = {}
-    for cat_key, items in raw_by_cat.items():
-        # 按发布时间倒序
-        items.sort(key=lambda x: x["published_at"], reverse=True)
+    # 去重 & 独立均衡「新闻池」与「顶刊池」（彻底避免普通新闻与顶刊互相挤占候选上限）
+    def balance_pool(pool_items: list[dict[str, Any]], cap: int) -> list[dict[str, Any]]:
+        pool_items.sort(key=lambda x: x["published_at"], reverse=True)
         seen_local: set[str] = set()
         per_source_bucket: dict[str, list[dict[str, Any]]] = {}
-        for item in items:
+        for item in pool_items:
             iid = item["id"]
             if iid in seen or iid in seen_local:
                 continue
             seen_local.add(iid)
             per_source_bucket.setdefault(item["source"], []).append(item)
 
-        # 轮询各来源均衡抽取候选，直到达到 max_per_cat
         balanced: list[dict[str, Any]] = []
         source_names = list(per_source_bucket.keys())
         idx = 0
-        while len(balanced) < max_per_cat and source_names:
+        while len(balanced) < cap and source_names:
             next_round_sources = []
             for sname in source_names:
                 bucket = per_source_bucket[sname]
                 if idx < len(bucket):
                     balanced.append(bucket[idx])
-                    if len(balanced) >= max_per_cat:
+                    if len(balanced) >= cap:
                         break
                     if idx + 1 < len(bucket):
                         next_round_sources.append(sname)
             source_names = next_round_sources
             idx += 1
+        return balanced
 
-        deduped_by_cat[cat_key] = balanced
-        logger.info(
-            "板块 [%s] 去重均衡后候选数: %d",
-            cfg["categories"][cat_key]["name"],
-            len(balanced),
-        )
+    deduped_by_cat: dict[str, list[dict[str, Any]]] = {}
+    for cat_key, items in raw_by_cat.items():
+        cat_cfg = cfg["categories"][cat_key]
+        if "paper_target_count" in cat_cfg:
+            news_pool = balance_pool([x for x in items if not x.get("is_paper", False)], max_per_cat)
+            paper_pool = balance_pool([x for x in items if x.get("is_paper", False)], max_per_cat)
+            deduped_by_cat[cat_key] = news_pool + paper_pool
+            logger.info(
+                "板块 [%s] 独立去重均衡后候选数: 新闻 %d + 顶刊 %d",
+                cat_cfg["name"],
+                len(news_pool),
+                len(paper_pool),
+            )
+        else:
+            balanced = balance_pool(items, max_per_cat)
+            deduped_by_cat[cat_key] = balanced
+            logger.info(
+                "板块 [%s] 去重均衡后候选数: %d",
+                cat_cfg["name"],
+                len(balanced),
+            )
 
     return deduped_by_cat, status_report
 
@@ -488,7 +539,7 @@ def process_single_batch_with_deepseek(
                 response_format={"type": "json_object"},
             )
             content = resp.choices[0].message.content or "{}"
-            parsed = json.loads(content)
+            parsed = json.loads(extract_json_text(content))
             raw_items = parsed.get("items", [])
 
             final_items: list[dict[str, Any]] = []
@@ -543,8 +594,8 @@ def process_single_batch_with_deepseek(
             )
             time.sleep(3 * attempt)
 
-    logger.error("DeepSeek 处理 [%s%s] 多次失败，启用原始候选降级输出", cat_cfg["name"], batch_label)
-    return build_dry_run_items(cat_key, cat_cfg, candidates, target_count)
+    logger.error("DeepSeek 处理 [%s%s] 多次失败，启用原始快讯降级输出", cat_cfg["name"], batch_label)
+    return build_fallback_items(cat_key, cat_cfg, candidates, target_count, is_dry_run=False)
 
 
 def process_category_with_deepseek(
@@ -591,15 +642,23 @@ def process_category_with_deepseek(
     return merged[:target_count]
 
 
-def build_dry_run_items(
+def build_fallback_items(
     cat_key: str,
     cat_cfg: dict[str, Any],
     candidates: list[dict[str, Any]],
     target_count: int,
+    is_dry_run: bool = False,
 ) -> list[dict[str, Any]]:
+    if target_count <= 0:
+        return []
     items = []
+    note = (
+        "（Dry-Run 本地测试模式，未调用 DeepSeek API）"
+        if is_dry_run
+        else "（本期 AI 深度摘要暂缺，保留原始快讯内容）"
+    )
     for c in candidates[:target_count]:
-        snippet = c["snippet"] or "（该源仅提供标题，正式运行时将由 DeepSeek 补充背景与中文深度解读）"
+        snippet = c["snippet"] or note
         items.append(
             {
                 "id": c["id"],
@@ -611,7 +670,7 @@ def build_dry_run_items(
                 "key_points": [
                     f"来源：{c['source']}",
                     f"板块：{cat_cfg['name']}",
-                    "（Dry-Run 本地测试模式，未调用 DeepSeek API）",
+                    note,
                 ],
                 "source": c["source"],
                 "is_paper": bool(c.get("is_paper", False)),
@@ -622,6 +681,15 @@ def build_dry_run_items(
             }
         )
     return items
+
+
+def build_dry_run_items(
+    cat_key: str,
+    cat_cfg: dict[str, Any],
+    candidates: list[dict[str, Any]],
+    target_count: int,
+) -> list[dict[str, Any]]:
+    return build_fallback_items(cat_key, cat_cfg, candidates, target_count, is_dry_run=True)
 
 
 def get_today_existing_issues(date_str: str) -> list[Path]:
@@ -696,6 +764,18 @@ def update_index(issue_payload: dict[str, Any], keep_issues_count: int) -> None:
         json.dumps(index_payload, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 
+    # 自动回收超出 keep_issues_count 的过期磁盘文件，防止仓库体积无限增长
+    kept_ids = {str(x.get("issue_id", "")) for x in issues_list}
+    kept_ids.add(issue_id)
+    if ISSUES_DIR.exists():
+        for old_file in ISSUES_DIR.glob("*.json"):
+            if old_file.stem not in kept_ids and re.match(r"^\d{4}-\d{2}-\d{2}-", old_file.stem):
+                try:
+                    old_file.unlink()
+                    logger.info("已回收超期历史文件: %s", old_file.name)
+                except Exception as exc:
+                    logger.warning("回收历史文件 %s 失败: %s", old_file.name, exc)
+
 
 def main() -> int:
     load_dotenv(ROOT_DIR / ".env")
@@ -765,23 +845,31 @@ def main() -> int:
         if has_paper_quota:
             news_cands = [c for c in cands if not c.get("is_paper", False)]
             paper_cands = [c for c in cands if c.get("is_paper", False)]
-            selected_news = (
-                process_category_with_deepseek(
-                    client, model, cat_key, cat_cfg, news_cands, news_target, max_per_batch=max_per_batch
+            if news_target > 0:
+                selected_news = (
+                    process_category_with_deepseek(
+                        client, model, cat_key, cat_cfg, news_cands, news_target, max_per_batch=max_per_batch
+                    )
+                    if use_ai
+                    else build_dry_run_items(cat_key, cat_cfg, news_cands, news_target)
                 )
-                if use_ai
-                else build_dry_run_items(cat_key, cat_cfg, news_cands, news_target)
-            )
-            selected_papers = (
-                process_category_with_deepseek(
-                    client, model, cat_key, cat_cfg, paper_cands, paper_target, max_per_batch=max_per_batch
+            else:
+                selected_news = []
+            if paper_target > 0:
+                selected_papers = (
+                    process_category_with_deepseek(
+                        client, model, cat_key, cat_cfg, paper_cands, paper_target, max_per_batch=max_per_batch
+                    )
+                    if use_ai
+                    else build_dry_run_items(cat_key, cat_cfg, paper_cands, paper_target)
                 )
-                if (use_ai and paper_target > 0)
-                else build_dry_run_items(cat_key, cat_cfg, paper_cands, paper_target)
-            )
+            else:
+                selected_papers = []
             selected = selected_news + selected_papers
         else:
-            if use_ai:
+            if news_target <= 0:
+                selected = []
+            elif use_ai:
                 selected = process_category_with_deepseek(
                     client, model, cat_key, cat_cfg, cands, news_target, max_per_batch=max_per_batch
                 )
@@ -822,6 +910,10 @@ def main() -> int:
         )
         logger.info("预览文件已保存：%s", preview_path)
         return 0
+
+    if (not args.dry_run) and len(all_items) == 0:
+        logger.error("本期抓取与加工产出为 0 条，触发空日报熔断保护，保留旧 latest.json 不覆盖！")
+        return 1
 
     issue_path = ISSUES_DIR / f"{issue_id}.json"
     issue_path.write_text(
