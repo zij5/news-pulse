@@ -1,8 +1,17 @@
 {
-  "updated_at": "2026-12-20T19:32:13+08:00",
-  "latest_week_id": "2026-W51",
-  "total_reports": 1,
+  "updated_at": "2026-12-27T19:32:04+08:00",
+  "latest_week_id": "2026-W52",
+  "total_reports": 2,
   "reports": [
+    {
+      "week_id": "2026-W52",
+      "title": "第 52 周深度趋势周报",
+      "date_range": "12月20日 - 12月27日",
+      "headline": "AI能力狂飙与落地鸿沟并存，资本狂热遭遇电力与现金流硬约束",
+      "generated_at": "2026-12-27T19:32:04+08:00",
+      "source_issue_count": 27,
+      "path": "weekly/2026-W52.json"
+    },
     {
       "week_id": "2026-W51",
       "title": "第 51 周深度趋势周报",
