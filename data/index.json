@@ -1,8 +1,23 @@
 {
-  "updated_at": "2026-12-31T19:31:01+08:00",
-  "latest_issue_id": "2026-12-31-n4",
+  "updated_at": "2027-01-01T02:50:56+08:00",
+  "latest_issue_id": "2027-01-01-n1",
   "total_issues": 60,
   "issues": [
+    {
+      "issue_id": "2027-01-01-n1",
+      "edition": "第1份",
+      "title": "2027年01月01日 第1份",
+      "generated_at": "2027-01-01T02:50:56+08:00",
+      "total_count": 44,
+      "category_counts": {
+        "ai": 7,
+        "tech": 15,
+        "materials": 15,
+        "finance": 5,
+        "politics": 2
+      },
+      "path": "issues/2027-01-01-n1.json"
+    },
     {
       "issue_id": "2026-12-31-n4",
       "edition": "第4份",
@@ -887,21 +902,6 @@
         "politics": 2
       },
       "path": "issues/2026-12-16-n4.json"
-    },
-    {
-      "issue_id": "2026-12-16-n3",
-      "edition": "第3份",
-      "title": "2026年12月16日 第3份",
-      "generated_at": "2026-12-16T14:06:43+08:00",
-      "total_count": 50,
-      "category_counts": {
-        "ai": 18,
-        "tech": 15,
-        "materials": 10,
-        "finance": 5,
-        "politics": 2
-      },
-      "path": "issues/2026-12-16-n3.json"
     }
   ]
 }
